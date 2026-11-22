@@ -70,23 +70,57 @@
         ::-webkit-scrollbar { width: 8px; }
         ::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
         ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 4px; }
+        /* Gentle cinematic motion in the top hero image */
+        .hero-slow-motion {
+            animation: heroDrift 24s ease-in-out infinite alternate;
+            transform-origin: center center;
+            will-change: transform;
+        }
+        @keyframes heroDrift {
+            from { transform: scale(1.02) translate3d(-0.5%, 0, 0); }
+            to { transform: scale(1.10) translate3d(0.5%, -0.7%, 0); }
+        }
+        /* Seamless, slow-moving name/course ticker */
+        .ticker-track { display: flex; width: max-content; animation: tickerScroll 32s linear infinite; }
+        .ticker-copy { display: inline-block; flex: none; }
+        @keyframes tickerScroll { to { transform: translateX(-50%); } }
+        /* Larger pink heart follows the normal arrow cursor */
+        #cursor-heart {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 9999;
+            pointer-events: none;
+            color: #ff1a75;
+            font-size: 32px;
+            line-height: 1;
+            text-shadow: 0 1px 2px rgba(0,0,0,.45), 0 0 2px white;
+            transform: translate(-100px, -100px);
+            transition: opacity .15s ease;
+        }
+        @media (pointer: coarse) { #cursor-heart { display: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            .hero-slow-motion, .ticker-track { animation: none; }
+        }
     </style>
 </head>
 <body class="relative min-h-screen selection:bg-portfolioAccent selection:text-portfolioBg">
+    <span id="cursor-heart" aria-hidden="true">♥</span>
 
     <!-- Background Shapes -->
     <div class="bg-shapes" id="bg"></div>
 
-    <!-- Top Kinetic Ticker Bar -->
-    <div class="relative z-30 bg-black/30 backdrop-blur-md border-b border-white/10 text-xs font-mono py-2.5 overflow-hidden whitespace-nowrap">
-        <div class="inline-block animate-[marquee_25s_linear_infinite] px-4 font-bold tracking-widest text-portfolioAccent">
-            ✦ ART 3041: A.I. FOR DESIGNERS &nbsp;&bull;&nbsp; SARAH INKATESHTA &nbsp;&bull;&nbsp; FALL 2026 &nbsp;&bull;&nbsp; CURATED DELIVERABLES &nbsp;&bull;&nbsp;
+    <!-- Slowly scrolling course and name ticker -->
+    <div class="relative z-30 bg-black/30 backdrop-blur-md border-b border-white/10 text-xs font-mono py-2.5 overflow-hidden whitespace-nowrap" aria-label="ART 3041: A.I. for Designers, Sarah Inkateshta, Fall 2026">
+        <div class="ticker-track font-bold tracking-widest text-portfolioAccent" aria-hidden="true">
+            <span class="ticker-copy">✦ ART 3041: A.I. FOR DESIGNERS &nbsp;•&nbsp; SARAH INKATESHTA &nbsp;•&nbsp; FALL 2026 &nbsp;•&nbsp; CURATED DELIVERABLES &nbsp;•&nbsp;&nbsp;&nbsp;</span>
+            <span class="ticker-copy">✦ ART 3041: A.I. FOR DESIGNERS &nbsp;•&nbsp; SARAH INKATESHTA &nbsp;•&nbsp; FALL 2026 &nbsp;•&nbsp; CURATED DELIVERABLES &nbsp;•&nbsp;&nbsp;&nbsp;</span>
         </div>
     </div>
 
     <!-- FULL-WIDTH HERO BANNER -->
     <section class="relative w-full h-[65vh] min-h-[450px] overflow-hidden shadow-2xl border-b border-white/15">
-        <img src="hero.png" alt="Sarah Inkateshta Hero Image" class="w-full h-full object-cover block" onerror="this.src='https://placehold.co/1600x900/ff1a75/cce6ff?text=A.I.+for+Designers'">
+        <img src="hero.png" alt="Sarah Inkateshta Hero Image" class="hero-slow-motion w-full h-full object-cover block" onerror="this.src='https://placehold.co/1600x900/ff1a75/cce6ff?text=A.I.+for+Designers'">
         <div class="absolute inset-0 bg-gradient-to-t from-portfolioBg via-portfolioBg/50 to-transparent flex items-end">
             <div class="w-full max-w-5xl mx-auto p-6 sm:p-10 lg:p-12 pb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
                 <div>
@@ -117,7 +151,7 @@
                 </a>
             </div>
             <div class="text-xs font-mono opacity-80 flex sm:flex-col items-center sm:items-end justify-between gap-2 pt-4 sm:pt-0 border-t sm:border-t-0 border-white/10">
-                <span>Total Deliverables: 20</span>
+                <span>Total Deliverables: 21</span>
                 <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Live Status</span>
             </div>
         </div>
@@ -125,7 +159,7 @@
         <!-- MAIN WORKS SECTION -->
         <main class="w-full flex-grow">
             
-            <!-- Search & Category Filtering Bar -->
+            <!-- Assignment Search -->
             <div class="mb-10 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
@@ -140,13 +174,6 @@
                     </div>
                 </div>
 
-                <!-- Category Filter Pills -->
-                <div class="flex flex-wrap gap-2 pt-2">
-                    <button onclick="filterCategory('all', this)" class="filter-btn active-tab px-4 py-1.5 rounded-full bg-white text-portfolioBg font-extrabold text-xs shadow-md transition-all cursor-pointer">All (20)</button>
-                    <button onclick="filterCategory('tools', this)" class="filter-btn px-4 py-1.5 rounded-full bg-black/20 hover:bg-white/30 text-white font-bold text-xs transition-all cursor-pointer">Tools & Patch</button>
-                    <button onclick="filterCategory('posters', this)" class="filter-btn px-4 py-1.5 rounded-full bg-black/20 hover:bg-white/30 text-white font-bold text-xs transition-all cursor-pointer">Posters & Type</button>
-                    <button onclick="filterCategory('guides', this)" class="filter-btn px-4 py-1.5 rounded-full bg-black/20 hover:bg-white/30 text-white font-bold text-xs transition-all cursor-pointer">Guides & Stories</button>
-                </div>
             </div>
 
             <!-- Grouped & Coordinated Multi-Column Layout -->
@@ -379,7 +406,7 @@
                 <div class="space-y-4">
                     <div class="flex items-center gap-3 border-b border-white/20 pb-2">
                         <span class="px-3 py-1 rounded-full bg-black/30 font-mono text-xs text-portfolioAccent font-bold">Block 04</span>
-                        <h3 class="font-extrabold uppercase tracking-wider text-sm sm:text-base">Creative Director Campaigns (16–20)</h3>
+                        <h3 class="font-extrabold uppercase tracking-wider text-sm sm:text-base">Creative Director Campaigns (16–21)</h3>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <!-- 16 -->
@@ -438,13 +465,27 @@
                             </div>
                         </div>
 
-                        <!-- 20 (NEW: Creative Director Pt. 5: Digital Ads) -->
-                        <div onclick="openDrawer('20', 'Creative Director Pt. 5: Digital Ads', 'loladigitalads.html', 'Interactive digital and social media ad campaign suite with animated banners and interactive engagement components for Lola Blankets.', 'posters')" class="project-card group p-5 rounded-3xl bg-white text-portfolioBg font-extrabold cursor-pointer border-2 border-white hover:bg-portfolioAccent transition-all shadow-2xl flex items-center justify-between sm:col-span-2 ring-4 ring-portfolioAccent/40" data-title="20 Creative Director Pt. 5: Digital Ads" data-cat="posters">
+                        <!-- 20: Creative Director Pt. 5: Digital Ads -->
+                        <div onclick="openDrawer('20', 'Creative Director Pt. 5: Digital Ads', 'loladigitalads.html', 'Interactive digital and social media ad campaign suite with animated banners and interactive engagement components for Lola Blankets.', 'posters')" class="project-card group p-5 rounded-3xl bg-portfolioAccent text-portfolioBg font-extrabold cursor-pointer border-2 border-portfolioAccent hover:bg-white transition-all shadow-xl flex items-center justify-between sm:col-span-2" data-title="20 Creative Director Pt. 5: Digital Ads" data-cat="posters">
                             <div class="flex items-center gap-4">
                                 <span class="text-xs font-mono opacity-70 w-6">20</span>
                                 <div>
-                                    <div class="text-xs font-mono text-portfolioBg/80 font-bold flex items-center gap-1.5"><i class="fa-solid fa-sparkles"></i> New Campaign Deliverable</div>
+                                    <div class="text-xs font-mono text-portfolioBg/80 font-bold flex items-center gap-1.5"> Creative Director</div>
                                     <div class="text-lg font-extrabold tracking-tight">Creative Director Pt. 5: Digital Ads</div>
+                                </div>
+                            </div>
+                            <div class="w-10 h-10 rounded-full bg-portfolioBg text-portfolioAccent flex items-center justify-center transition-all shrink-0">
+                                <i class="fa-solid fa-arrow-right text-sm"></i>
+                            </div>
+                        </div>
+
+                        <!-- 21: Final Launch -->
+                        <div onclick="openDrawer('21', 'Final Launch', 'lolawebsite.html', 'The final launch presentation and completed creative design project.', 'launch')" class="project-card group p-5 rounded-3xl bg-white text-portfolioBg font-extrabold cursor-pointer border-2 border-white hover:bg-portfolioAccent transition-all shadow-2xl flex items-center justify-between sm:col-span-2 ring-4 ring-portfolioAccent/50" data-title="21 Final Launch" data-cat="launch">
+                            <div class="flex items-center gap-4">
+                                <span class="text-xs font-mono opacity-70 w-6">21</span>
+                                <div>
+                                    <div class="text-xs font-mono text-portfolioBg/80 font-bold"><i class="fa-solid fa-sparkles mr-1"></i> Newest · Final Project</div>
+                                    <div class="text-lg font-extrabold tracking-tight">Final Launch</div>
                                 </div>
                             </div>
                             <div class="w-10 h-10 rounded-full bg-portfolioBg text-portfolioAccent flex items-center justify-center transition-all shrink-0">
@@ -495,6 +536,14 @@
 
     <!-- JavaScript for Interactivity -->
     <script>
+        // Keep the standard mouse arrow, with a pink heart just beside its tip.
+        const cursorHeart = document.getElementById('cursor-heart');
+        document.addEventListener('mousemove', (e) => {
+            cursorHeart.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 8}px)`;
+        });
+        document.addEventListener('mouseleave', () => { cursorHeart.style.opacity = '0'; });
+        document.addEventListener('mouseenter', () => { cursorHeart.style.opacity = '1'; });
+
         // --- 1. Mouse Spotlight Tracker ---
         document.addEventListener('mousemove', e => {
             document.body.style.setProperty('--x', e.clientX + 'px');
@@ -539,27 +588,7 @@
             }
         }
 
-        // --- 4. Category Tab Filtering ---
-        function filterCategory(cat, btn) {
-            document.querySelectorAll('.filter-btn').forEach(b => {
-                b.className = "filter-btn px-4 py-1.5 rounded-full bg-black/20 hover:bg-white/30 text-white font-bold text-xs transition-all cursor-pointer";
-            });
-            btn.className = "filter-btn active-tab px-4 py-1.5 rounded-full bg-white text-portfolioBg font-extrabold text-xs shadow-md transition-all cursor-pointer";
-
-            const cards = document.querySelectorAll('.project-card');
-            cards.forEach(card => {
-                const cardCat = card.getAttribute('data-cat');
-                if (cat === 'all' || cardCat === cat) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-            document.getElementById('searchInput').value = '';
-            document.getElementById('noResults').classList.add('hidden');
-        }
-
-        // --- 5. Project Drawer Modal Logic ---
+        // --- 4. Project Drawer Modal Logic ---
         function openDrawer(num, title, link, desc, cat) {
             document.getElementById('drawerNum').textContent = `Item ${num} · ${cat.toUpperCase()}`;
             document.getElementById('drawerTitle').textContent = title;
