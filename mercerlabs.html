@@ -1,0 +1,1999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MERCER LABS // First-Person 3D Immersive Exhibition</title>
+
+  <!-- Google Fonts: Sora for museum typography & JetBrains Mono for AI spatial telemetry -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Sora:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS for sleek glassmorphic exhibition HUD -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 global script for instant, zero-CORS 3D rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    :root {
+      --bg-void: #040409;
+      --glass-bg: rgba(8, 10, 18, 0.74);
+      --glass-border: rgba(255, 255, 255, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: #f4f4f8;
+      font-family: 'Sora', sans-serif;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    #webglContainer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #webglContainer:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle museum lens vignette */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      background: radial-gradient(circle at center, transparent 58%, rgba(2, 2, 6, 0.68) 100%);
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+    }
+
+    .pill-btn {
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .pill-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.34);
+    }
+
+    .pill-btn.active {
+      background: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.6);
+      box-shadow: 0 0 22px rgba(255, 255, 255, 0.18);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.42; transform: scale(0.84); }
+    }
+    .ai-pulse {
+      animation: pulseGlow 2s infinite ease-in-out;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Center subtle reticle for spatial targeting */
+    #reticle {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 7px;
+      height: 7px;
+      transform: translate(-50%, -50%);
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.55);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+      pointer-events: none;
+      z-index: 15;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden video & buffer canvas for optional AI Webcam Optical Flow -->
+  <video id="webcamVideo" autoplay playsinline muted class="hidden"></video>
+  <canvas id="motionBufferCanvas" width="64" height="48" class="hidden"></canvas>
+
+  <!-- 3D First-Person WebGL Viewport -->
+  <div id="webglContainer"></div>
+  <div id="vignette"></div>
+  <div id="reticle"></div>
+
+  <!-- WebGL Fallback Warning Banner (only shown if WebGL fails) -->
+  <div id="webglFallback" class="hidden fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/95 text-center">
+    <div class="glass-panel rounded-3xl p-8 max-w-md border border-red-500/40">
+      <h2 class="text-xl font-semibold text-white">3D WebGL Context Unavailable</h2>
+      <p class="text-xs text-white/70 mt-3 leading-relaxed">
+        Your browser or device currently has hardware acceleration disabled. Please enable WebGL in browser settings or open in Chrome/Safari/Edge to explore the 3D exhibition.
+      </p>
+    </div>
+  </div>
+
+  <!-- Entry Welcome Veil (Translucent so the live glowing 3D museum is immediately visible behind it) -->
+  <div id="entryOverlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/55 backdrop-blur-md transition-opacity duration-700">
+    <div class="glass-panel rounded-3xl p-7 sm:p-10 max-w-lg w-full text-center border border-white/15">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 mb-5">
+        <span class="w-2 h-2 rounded-full bg-cyan-400 ai-pulse"></span>
+        <span class="font-mono-tech text-[10px] tracking-[0.24em] uppercase text-cyan-300">MERCER LABS // VIRTUAL WING</span>
+      </div>
+
+      <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+        First-Person Sensory Walkthrough
+      </h1>
+      <p class="text-xs sm:text-sm text-white/75 leading-relaxed mt-3 font-light">
+        Walk freely inside a dark obsidian museum illuminated solely by reactive LED sculptures, infinity mirror filaments, living wall illustrations, and a 4D liquid-light tunnel.
+      </p>
+
+      <div class="grid grid-cols-2 gap-2.5 text-left mt-6 font-mono-tech text-[11px] text-white/80">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
+          <span class="text-fuchsia-300 block text-[10px] font-semibold">DOUBLE-TAP TO WARP</span>
+          Double-click/tap anywhere to glide swiftly across rooms
+        </div>
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
+          <span class="text-cyan-300 block text-[10px] font-semibold">WALK &amp; 360° LOOK</span>
+          [WASD / Arrows] • Single-Tap • Drag Look
+        </div>
+      </div>
+
+      <button id="enterBtn" class="mt-7 w-full py-3.5 px-6 rounded-2xl bg-white text-black font-semibold text-sm tracking-wide hover:bg-cyan-200 transition shadow-[0_0_35px_rgba(56,189,248,0.5)] cursor-pointer">
+        ENTER EXHIBITION
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Exhibition HUD: Active Room Plaque & AI Sensory Telemetry -->
+  <header class="fixed top-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+    <!-- Left: Active Room Curatorial Plaque -->
+    <div id="roomPlaque" class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto max-w-md transition-all duration-300">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span id="accentDot" class="w-2 h-2 rounded-full bg-cyan-400 ai-pulse"></span>
+          <span id="roomCoordLabel" class="font-mono-tech text-[10px] tracking-[0.2em] uppercase text-white/55">
+            00 ATRIUM // X:0.0 Z:0.0
+          </span>
+        </div>
+        <button id="toggleHudBtn" class="font-mono-tech text-[10px] text-white/55 hover:text-white px-2 py-0.5 rounded border border-white/15 transition cursor-pointer">
+          HIDE HUD
+        </button>
+      </div>
+      <h2 id="roomTitle" class="text-sm sm:text-base font-semibold tracking-tight text-white mt-1">
+        00 // OBSIDIAN THRESHOLD ATRIUM
+      </h2>
+      <p id="aiNarrativeText" class="text-[11px] sm:text-xs text-white/75 leading-relaxed mt-1 font-light">
+        Single-tap to step forward, or double-tap any glowing portal or distant room to warp straight inside.
+      </p>
+    </div>
+
+    <!-- Right: AI Sensory Motion Telemetry & Controls -->
+    <div id="rightControls" class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3">
+        <div>
+          <div class="font-mono-tech text-[9px] uppercase tracking-widest text-white/45">AI SENSORY VECTOR</div>
+          <div class="flex items-center gap-2 mt-0.5">
+            <span id="telemetryEnergy" class="font-mono-tech text-xs font-medium text-cyan-300">KINETIC 14%</span>
+            <span class="text-white/25">|</span>
+            <span id="telemetrySway" class="font-mono-tech text-xs text-white/80">SWAY +0.0°</span>
+          </div>
+        </div>
+        <div class="w-9 h-6 rounded-lg bg-white/5 border border-white/10 relative overflow-hidden flex items-center justify-center">
+          <div id="swayNeedle" class="w-0.5 h-4 bg-cyan-400 rounded-full transition-transform duration-75"></div>
+        </div>
+      </div>
+
+      <!-- Guided Auto-Walk Tour Toggle -->
+      <button id="autoWalkBtn" class="glass-panel pill-btn rounded-2xl px-3 py-2.5 flex items-center gap-1.5 text-xs font-medium text-white/85 cursor-pointer" title="Hands-free guided tour through all 4 chambers">
+        <svg class="w-4 h-4 text-emerald-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span id="autoWalkLabel">Auto-Walk: Off</span>
+      </button>
+
+      <!-- AI Webcam Optical Flow Toggle -->
+      <button id="webcamBtn" class="glass-panel pill-btn rounded-2xl px-3 py-2.5 flex items-center gap-1.5 text-xs font-medium text-white/85 cursor-pointer" title="Enable webcam optical flow to sway LED filaments with real body movement">
+        <svg class="w-4 h-4 text-cyan-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+        <span id="webcamBtnLabel">AI Cam: Off</span>
+      </button>
+
+      <!-- Spatial Web Audio Toggle -->
+      <button id="audioBtn" class="glass-panel pill-btn rounded-2xl px-3 py-2.5 flex items-center gap-1.5 text-xs font-medium text-white/85 cursor-pointer" title="Toggle 4D Spatial Soundscape">
+        <svg id="audioIconOff" class="w-4 h-4 text-white/70" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+        </svg>
+        <svg id="audioIconOn" class="w-4 h-4 hidden text-cyan-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+        </svg>
+        <span id="audioLabel">Audio: Off</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Subtle Status Toast -->
+  <div id="statusToast" class="fixed top-24 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-4 py-2 text-xs font-mono-tech text-white/95 opacity-0 pointer-events-none transition-opacity duration-300">
+    Sensory Telemetry Online
+  </div>
+
+  <!-- Live Spatial Mini-Map Radar (Bottom-Right) -->
+  <div id="minimapPanel" class="fixed bottom-28 right-4 sm:bottom-8 sm:right-6 z-20 glass-panel rounded-2xl p-2 pointer-events-auto flex flex-col items-center gap-1 transition-opacity duration-300">
+    <canvas id="minimapCanvas" width="116" height="116" class="rounded-xl block"></canvas>
+    <span class="font-mono-tech text-[8px] uppercase tracking-widest text-white/45">SPATIAL RADAR</span>
+  </div>
+
+  <!-- On-Screen Touch / Click Virtual Thumbstick (Bottom-Left) -->
+  <div id="touchJoystickZone" class="fixed bottom-28 left-4 sm:bottom-8 sm:left-6 z-20 w-24 h-24 rounded-full glass-panel flex items-center justify-center pointer-events-auto touch-none opacity-85 hover:opacity-100 transition">
+    <div class="w-14 h-14 rounded-full border border-white/15 flex items-center justify-center relative">
+      <div id="joystickKnob" class="w-7 h-7 rounded-full bg-white/30 border border-white/65 shadow-lg pointer-events-none transition-transform duration-75"></div>
+    </div>
+    <span class="font-mono-tech text-[8px] uppercase tracking-widest text-white/45 absolute -bottom-4">WALK</span>
+  </div>
+
+  <!-- Bottom Exhibition Dock: AI Frequency Selector & Room Portal Warps -->
+  <footer id="bottomDock" class="fixed bottom-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-5 flex flex-col items-center gap-2 transition-opacity duration-300">
+    <!-- AI Frequency / LED Spectrum Selector -->
+    <div class="glass-panel rounded-full px-2 py-1.5 flex items-center gap-1.5 pointer-events-auto overflow-x-auto max-w-full no-scrollbar">
+      <span class="font-mono-tech text-[10px] uppercase tracking-wider text-white/45 pl-2.5 pr-1 whitespace-nowrap">AI MOOD:</span>
+      <button data-mood="prismatic" class="mood-btn pill-btn active rounded-full px-3 py-1 text-[11px] font-medium whitespace-nowrap flex items-center gap-1.5 cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-fuchsia-400"></span> Prismatic Dream
+      </button>
+      <button data-mood="biolume" class="mood-btn pill-btn rounded-full px-3 py-1 text-[11px] font-medium whitespace-nowrap flex items-center gap-1.5 cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Abyssal Biolume
+      </button>
+      <button data-mood="solar" class="mood-btn pill-btn rounded-full px-3 py-1 text-[11px] font-medium whitespace-nowrap flex items-center gap-1.5 cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-amber-400"></span> Solar Flare
+      </button>
+      <button data-mood="velvet" class="mood-btn pill-btn rounded-full px-3 py-1 text-[11px] font-medium whitespace-nowrap flex items-center gap-1.5 cursor-pointer">
+        <span class="w-2 h-2 rounded-full bg-violet-400"></span> Velvet Noir
+      </button>
+    </div>
+
+    <!-- Quick Room Navigation Bar -->
+    <nav class="glass-panel rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto overflow-x-auto max-w-full no-scrollbar">
+      <button data-teleport="atrium" class="room-btn pill-btn active rounded-xl px-3 py-1.5 text-left min-w-[105px] sm:min-w-[125px] cursor-pointer">
+        <div class="font-mono-tech text-[9px] text-white/50">00 • HUB</div>
+        <div class="text-xs font-medium text-white truncate">00 Atrium</div>
+      </button>
+      <button data-teleport="room1" class="room-btn pill-btn rounded-xl px-3 py-1.5 text-left min-w-[115px] sm:min-w-[140px] cursor-pointer">
+        <div class="font-mono-tech text-[9px] text-cyan-300/85">01 • NORTH</div>
+        <div class="text-xs font-medium text-white truncate">01 Infinity Mirror</div>
+      </button>
+      <button data-teleport="room2" class="room-btn pill-btn rounded-xl px-3 py-1.5 text-left min-w-[115px] sm:min-w-[140px] cursor-pointer">
+        <div class="font-mono-tech text-[9px] text-fuchsia-300/85">02 • EAST</div>
+        <div class="text-xs font-medium text-white truncate">02 3D Prism</div>
+      </button>
+      <button data-teleport="room3" class="room-btn pill-btn rounded-xl px-3 py-1.5 text-left min-w-[115px] sm:min-w-[140px] cursor-pointer">
+        <div class="font-mono-tech text-[9px] text-emerald-300/85">03 • WEST</div>
+        <div class="text-xs font-medium text-white truncate">03 Living Art</div>
+      </button>
+      <button data-teleport="room4" class="room-btn pill-btn rounded-xl px-3 py-1.5 text-left min-w-[115px] sm:min-w-[140px] cursor-pointer">
+        <div class="font-mono-tech text-[9px] text-amber-300/85">04 • SOUTH</div>
+        <div class="text-xs font-medium text-white truncate">04 4D Tunnel</div>
+      </button>
+    </nav>
+  </footer>
+
+  <script>
+    /**
+     * MERCER LABS // FIRST-PERSON 3D INTERACTIVE VIRTUAL EXHIBITION
+     * -------------------------------------------------------------
+     * Spatial Map (Top-Down X/Z World Coordinates):
+     *   - Room 00 (Central Obsidian Atrium): X in [-7, 7],   Z in [-7, 7]
+     *   - Room 01 (North, z = -24): Infinity Mirror & Volumetric LED Matrix (225 swaying LED rods)
+     *   - Room 02 (East,  x = +24): Kinetic 3D Sculpture & Prism Atrium (morphing icosahedron + 3 rings + prism beams)
+     *   - Room 03 (West,  x = -24): Living Illustration & Texture Sanctuary (luminous murals + totems + 450 spores)
+     *   - Room 04 (South, z = +24): 4D Chromatic Tunnel & Liquid Light Floor (16 arches + reactive wave mesh)
+     */
+    (() => {
+      // =========================================================================
+      // 1. WEBGL AVAILABILITY CHECK & RENDERER INITIALIZATION
+      // =========================================================================
+      const container = document.getElementById('webglContainer');
+      const fallbackEl = document.getElementById('webglFallback');
+
+      if (typeof THREE === 'undefined') {
+        fallbackEl.classList.remove('hidden');
+        return;
+      }
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      } catch (err) {
+        fallbackEl.classList.remove('hidden');
+        return;
+      }
+
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.3;
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x040409);
+      scene.fog = new THREE.FogExp2(0x05040a, 0.021);
+
+      const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 130);
+      camera.rotation.order = 'YXZ';
+
+      // =========================================================================
+      // 2. EXHIBITION CURATORIAL DATA & AI MOOD SPECTRUMS
+      // =========================================================================
+      const MOODS = {
+        prismatic: {
+          name: 'Prismatic Dream',
+          primary: 0xf472b6,
+          secondary: 0x38bdf8,
+          tertiary: 0xc084fc,
+          hexPrimary: '#f472b6',
+          fogColor: 0x05040a,
+          baseFreq: 130.81
+        },
+        biolume: {
+          name: 'Abyssal Biolume',
+          primary: 0x38bdf8,
+          secondary: 0x2dd4bf,
+          tertiary: 0x818cf8,
+          hexPrimary: '#38bdf8',
+          fogColor: 0x03060c,
+          baseFreq: 110.00
+        },
+        solar: {
+          name: 'Solar Flare',
+          primary: 0xfbbf24,
+          secondary: 0xf97316,
+          tertiary: 0xfef08a,
+          hexPrimary: '#fbbf24',
+          fogColor: 0x0a0603,
+          baseFreq: 98.00
+        },
+        velvet: {
+          name: 'Velvet Noir',
+          primary: 0xa855f7,
+          secondary: 0xec4899,
+          tertiary: 0x6366f1,
+          hexPrimary: '#a855f7',
+          fogColor: 0x06030b,
+          baseFreq: 123.47
+        }
+      };
+
+      const ZONE_INFO = {
+        atrium: {
+          code: '00 ATRIUM',
+          title: '00 // OBSIDIAN THRESHOLD ATRIUM',
+          desc: 'Single-tap to step forward, or double-tap any glowing portal or distant room to warp straight inside.',
+          readings: [
+            'SPATIAL NEXUS: Four sensory chambers radiating from the central compass.',
+            'KINETIC WARP: Double-tap anywhere in 3D space to glide rapidly across rooms.',
+            'AI TELEMETRY: Stride velocity and head-look vectors calibrated.'
+          ]
+        },
+        room1: {
+          code: '01 INFINITY MIRROR',
+          title: '01 // INFINITY MIRROR & VOLUMETRIC LED MATRIX',
+          desc: '225 suspended glowing LED rods physically sway and part around your body inside mirrored obsidian walls.',
+          readings: [
+            'VOLUMETRIC MATRIX: 225 vertical LED filaments bending around visitor mass.',
+            'MIRROR REFLECTION: Infinite specular light bounce across dark obsidian floor.',
+            'KINETIC WAKE: Lateral movement propagating harmonic light waves.'
+          ]
+        },
+        room2: {
+          code: '02 3D PRISM',
+          title: '02 // KINETIC 3D SCULPTURE & PRISM ATRIUM',
+          desc: 'Orbit beneath a floating morphing icosahedron surrounded by 3 gyroscopic LED rings and volumetric prism beams.',
+          readings: [
+            '3D TOPOLOGY: Morphing icosahedral core accelerating with visitor proximity.',
+            'PRISM REFRACTION: Volumetric light shafts sweeping across dark gallery walls.',
+            'ORBITAL RINGS: Counter-rotating neon halos synced to your look angle.'
+          ]
+        },
+        room3: {
+          code: '03 LIVING ART',
+          title: '03 // LIVING ILLUSTRATION & TEXTURE SANCTUARY',
+          desc: 'Glowing botanical wall canvases, sculpted light totems, and 450 bioluminescent particles orbit your movement.',
+          readings: [
+            'MURAL AWAKENING: Proximity aura igniting luminous wall line-art.',
+            'SPORE CLOUD: 450 bioluminescent particles swirling in your wake.',
+            'SCULPTED TOTEMS: Luminous light pillars pulsing with your stride cadence.'
+          ]
+        },
+        room4: {
+          code: '04 4D TUNNEL',
+          title: '04 // 4D CHROMATIC TUNNEL & LIQUID LIGHT FLOOR',
+          desc: 'Walk through 16 sequential neon light arches pulsing over a reactive 3D wireframe floor that ripples underfoot.',
+          readings: [
+            'LIQUID MESH: Floor plane vertices rippling outward from your footsteps.',
+            'CHROMATIC ARCHES: 16 sequential neon arches pulsing in a traveling wave.',
+            'HORIZON DEPTH: Infinite perspective vanishing point locked to POV.'
+          ]
+        }
+      };
+
+      // =========================================================================
+      // 3. STATE, WALKABLE COLLISION MAP & MULTI-HOP PATHFINDING
+      // =========================================================================
+      const EYE_HEIGHT = 1.72;
+      const BASE_FOV = 68;
+
+      const state = {
+        moodKey: 'prismatic',
+        currentZone: 'atrium',
+        time: 0,
+        lastTime: performance.now(),
+        lastReadingSwap: 0,
+
+        player: {
+          pos: new THREE.Vector3(0, EYE_HEIGHT, 3.4),
+          vel: new THREE.Vector3(),
+          yaw: 0,           // Looking North (-Z) toward Room 01 portal
+          pitch: 0.03,
+          fov: BASE_FOV,
+          bobTimer: 0,
+          speed: 0,
+          angularVel: 0
+        },
+
+        nav: {
+          autoWalk: false,
+          tourIndex: 0,
+          waypoint: null,       // { x, z, isWarp }
+          waypointsQueue: [],
+          isWarping: false
+        },
+
+        keys: { w: false, a: false, s: false, d: false, q: false, e: false, shift: false },
+        joy: { x: 0, y: 0, active: false },
+        pointer: {
+          active: false,
+          lastX: 0,
+          lastY: 0,
+          downX: 0,
+          downY: 0,
+          moved: false,
+          lastTapTime: 0,
+          lastTapX: 0,
+          lastTapY: 0
+        },
+
+        aiMotion: {
+          webcamActive: false,
+          prevFrame: null,
+          webcamEnergy: 0,
+          webcamSway: 0,
+          energy: 0.14,
+          sway: 0
+        }
+      };
+
+      // Generous Walkable Bounding Boxes with wide 7m portal corridors so movement is effortless
+      const WALKABLE_ZONES = [
+        // Room 00: Central Atrium
+        { minX: -6.5, maxX: 6.5, minZ: -6.5, maxZ: 6.5 },
+        // North Portal (7m wide) + Room 01 (centered at z = -24)
+        { minX: -3.4, maxX: 3.4, minZ: -12.5, maxZ: -6.0 },
+        { minX: -11.2, maxX: 11.2, minZ: -34.2, maxZ: -12.0 },
+        // East Portal (7m wide) + Room 02 (centered at x = +24)
+        { minX: 6.0, maxX: 12.5, minZ: -3.4, maxZ: 3.4 },
+        { minX: 12.0, maxX: 34.2, minZ: -11.2, maxZ: 11.2 },
+        // West Portal (7m wide) + Room 03 (centered at x = -24)
+        { minX: -12.5, maxX: -6.0, minZ: -3.4, maxZ: 3.4 },
+        { minX: -34.2, maxX: -12.0, minZ: -11.2, maxZ: 11.2 },
+        // South Portal (7m wide) + Room 04 (centered at z = +24)
+        { minX: -3.4, maxX: 3.4, minZ: 6.0, maxZ: 12.5 },
+        { minX: -8.2, maxX: 8.2, minZ: 12.0, maxZ: 36.2 }
+      ];
+
+      function isPositionWalkable(x, z) {
+        for (let i = 0; i < WALKABLE_ZONES.length; i++) {
+          const b = WALKABLE_ZONES[i];
+          if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function clampToWalkable(x, z) {
+        if (isPositionWalkable(x, z)) return { x, z };
+        let best = { x: 0, z: 0 };
+        let bestDist = Infinity;
+        for (let i = 0; i < WALKABLE_ZONES.length; i++) {
+          const b = WALKABLE_ZONES[i];
+          const cx = Math.max(b.minX + 0.4, Math.min(b.maxX - 0.4, x));
+          const cz = Math.max(b.minZ + 0.4, Math.min(b.maxZ - 0.4, z));
+          const d = Math.hypot(x - cx, z - cz);
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: cx, z: cz };
+          }
+        }
+        return best;
+      }
+
+      function detectCurrentZone(x, z) {
+        if (z < -11.5) return 'room1';
+        if (x > 11.5) return 'room2';
+        if (x < -11.5) return 'room3';
+        if (z > 11.5) return 'room4';
+        return 'atrium';
+      }
+
+      // Routes cleanly through the Central Atrium Hub whenever crossing between rooms
+      function setDestinationPath(destX, destZ, isWarp = false) {
+        const clamped = clampToWalkable(destX, destZ);
+        const startZone = detectCurrentZone(state.player.pos.x, state.player.pos.z);
+        const endZone = detectCurrentZone(clamped.x, clamped.z);
+
+        const queue = [];
+        if (startZone !== endZone) {
+          const portalGate = {
+            room1: { x: 0, z: -9.5 },
+            room2: { x: 9.5, z: 0 },
+            room3: { x: -9.5, z: 0 },
+            room4: { x: 0, z: 9.5 }
+          };
+          if (startZone !== 'atrium' && portalGate[startZone]) {
+            queue.push({ x: portalGate[startZone].x, z: portalGate[startZone].z, isWarp });
+          }
+          queue.push({ x: 0, z: 0, isWarp });
+          if (endZone !== 'atrium' && portalGate[endZone]) {
+            queue.push({ x: portalGate[endZone].x, z: portalGate[endZone].z, isWarp });
+          }
+        }
+        queue.push({ x: clamped.x, z: clamped.z, isWarp });
+        state.nav.waypointsQueue = queue;
+        state.nav.waypoint = queue.shift();
+        state.nav.isWarping = isWarp;
+
+        // Place visible waypoint beacon at final destination
+        waypointGroup.position.set(clamped.x, 0.03, clamped.z);
+        const beaconColor = isWarp ? 0xf472b6 : 0x38bdf8;
+        wpOuter.material.color.setHex(beaconColor);
+        wpRing2.material.color.setHex(beaconColor);
+        wpPillar.material.color.setHex(beaconColor);
+        wpPillar.visible = isWarp;
+        waypointGroup.visible = true;
+      }
+
+      // =========================================================================
+      // 4. PROCEDURAL TEXTURES (MIRROR FLOOR, LIVING ART & FLOATING PORTAL SIGNS)
+      // =========================================================================
+      function createReflectiveGridTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const g = c.getContext('2d');
+
+        g.fillStyle = '#05060b';
+        g.fillRect(0, 0, 512, 512);
+
+        g.strokeStyle = 'rgba(255, 255, 255, 0.065)';
+        g.lineWidth = 2;
+        g.strokeRect(1, 1, 510, 510);
+
+        g.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(256, 0); g.lineTo(256, 512);
+        g.moveTo(0, 256); g.lineTo(512, 256);
+        g.stroke();
+
+        for (let i = 0; i < 650; i++) {
+          const rx = Math.random() * 512;
+          const ry = Math.random() * 512;
+          g.fillStyle = `rgba(255,255,255,${Math.random() * 0.035})`;
+          g.fillRect(rx, ry, 2, 2);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(32, 32);
+        return tex;
+      }
+
+      function createPortalSignTexture(codeText, titleText, hexColor) {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 256;
+        const g = c.getContext('2d');
+
+        g.fillStyle = 'rgba(4, 5, 12, 0.88)';
+        g.fillRect(0, 0, 1024, 256);
+
+        g.strokeStyle = hexColor;
+        g.lineWidth = 6;
+        g.strokeRect(10, 10, 1004, 236);
+
+        g.fillStyle = hexColor;
+        g.font = '600 34px "JetBrains Mono", monospace';
+        g.textAlign = 'center';
+        g.fillText(codeText, 512, 86);
+
+        g.fillStyle = '#ffffff';
+        g.font = '600 54px "Sora", sans-serif';
+        g.fillText(titleText, 512, 168);
+
+        g.fillStyle = 'rgba(255,255,255,0.55)';
+        g.font = '400 24px "JetBrains Mono", monospace';
+        g.fillText('DOUBLE-TAP TO WARP INSIDE', 512, 218);
+
+        return new THREE.CanvasTexture(c);
+      }
+
+      function createLivingIllustrationTexture(variant = 0) {
+        const c = document.createElement('canvas');
+        c.width = 1024;
+        c.height = 512;
+        const g = c.getContext('2d');
+
+        g.fillStyle = '#030408';
+        g.fillRect(0, 0, 1024, 512);
+
+        // Topographic wave contours
+        g.lineWidth = 1.8;
+        for (let row = 0; row < 14; row++) {
+          g.strokeStyle = row % 2 === 0 ? 'rgba(56, 189, 248, 0.32)' : 'rgba(244, 114, 182, 0.28)';
+          g.beginPath();
+          const baseY = (row / 14) * 512;
+          for (let x = 0; x <= 1024; x += 16) {
+            const y = baseY + Math.sin(x * 0.012 + row * 0.7 + variant) * 26 + Math.cos(x * 0.025 - row) * 12;
+            if (x === 0) g.moveTo(x, y);
+            else g.lineTo(x, y);
+          }
+          g.stroke();
+        }
+
+        // Luminous botanical stems & sacred geometry blossoms
+        const stems = [150, 380, 640, 870];
+        stems.forEach((sx, idx) => {
+          const topY = 80 + (idx % 2) * 42;
+          g.strokeStyle = idx % 2 === 0 ? '#38bdf8' : '#f472b6';
+          g.lineWidth = 3.5;
+          g.beginPath();
+          g.moveTo(sx, 512);
+          g.bezierCurveTo(sx - 48, 360, sx + 48, 220, sx, topY);
+          g.stroke();
+
+          for (let f = 1; f <= 6; f++) {
+            const t = f / 7;
+            const fy = 512 - (512 - topY) * t;
+            const side = f % 2 === 0 ? 1 : -1;
+            const reach = 44 + Math.sin(t * Math.PI) * 52;
+
+            g.strokeStyle = f % 2 === 0 ? 'rgba(56,189,248,0.9)' : 'rgba(232,121,249,0.9)';
+            g.lineWidth = 2.2;
+            g.beginPath();
+            g.moveTo(sx, fy);
+            g.quadraticCurveTo(sx + side * reach * 0.6, fy - 24, sx + side * reach, fy - 8);
+            g.stroke();
+
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.arc(sx + side * reach, fy - 8, 4, 0, Math.PI * 2);
+            g.fill();
+          }
+
+          g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          g.lineWidth = 1.8;
+          g.beginPath();
+          g.arc(sx, topY, 28 + (idx % 2) * 10, 0, Math.PI * 2);
+          g.stroke();
+        });
+
+        return new THREE.CanvasTexture(c);
+      }
+
+      // =========================================================================
+      // 5. BUILD OBSIDIAN MUSEUM ARCHITECTURE & ALL 5 INTERCONNECTED SPACES
+      // =========================================================================
+      const floorTex = createReflectiveGridTexture();
+      const floorMat = new THREE.MeshStandardMaterial({
+        map: floorTex,
+        color: 0x131622,
+        roughness: 0.14,
+        metalness: 0.85
+      });
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0x080911,
+        roughness: 0.45,
+        metalness: 0.5
+      });
+
+      const mirrorWallMat = new THREE.MeshStandardMaterial({
+        color: 0x0a0e1a,
+        roughness: 0.06,
+        metalness: 0.94
+      });
+
+      // Continuous Obsidian Floor & Ceiling
+      const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      scene.add(floorMesh);
+
+      const ceilingMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(110, 110),
+        new THREE.MeshBasicMaterial({ color: 0x030307, side: THREE.DoubleSide })
+      );
+      ceilingMesh.rotation.x = Math.PI / 2;
+      ceilingMesh.position.y = 7.6;
+      scene.add(ceilingMesh);
+
+      // Raycast target planes (placed on floor and walls so double-tapping ANYWHERE works)
+      const raycastTargets = [floorMesh];
+
+      function addWall(x, y, z, w, h, d, mat = wallMat) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+        raycastTargets.push(mesh);
+        return mesh;
+      }
+
+      // Glowing Portal Frame + Overhead Floating Room Sign
+      function addGlowingPortal(x, z, rotY, colorHex, cssHex, codeText, titleText) {
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        group.rotation.y = rotY;
+
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+        const pillarGeo = new THREE.BoxGeometry(0.22, 4.9, 0.22);
+
+        const leftPillar = new THREE.Mesh(pillarGeo, mat);
+        leftPillar.position.set(-3.5, 2.45, 0);
+
+        const rightPillar = new THREE.Mesh(pillarGeo, mat);
+        rightPillar.position.set(3.5, 2.45, 0);
+
+        const topBeam = new THREE.Mesh(new THREE.BoxGeometry(7.22, 0.22, 0.22), mat);
+        topBeam.position.set(0, 4.9, 0);
+
+        const thresholdStrip = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.0, 0.2),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+        );
+        thresholdStrip.rotation.x = -Math.PI / 2;
+        thresholdStrip.position.set(0, 0.016, 0);
+
+        // Floating Canvas-Texture Room Sign above doorway
+        const signTex = createPortalSignTexture(codeText, titleText, cssHex);
+        const signMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(4.6, 1.15),
+          new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
+        );
+        signMesh.position.set(0, 5.75, 0);
+
+        group.add(leftPillar, rightPillar, topBeam, thresholdStrip, signMesh);
+        scene.add(group);
+        raycastTargets.push(signMesh);
+      }
+
+      // Recessed Glowing Floor Guide Strips radiating from Central Atrium
+      function addFloorGuideLine(x1, z1, x2, z2, colorHex) {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const len = Math.hypot(dx, dz);
+        const strip = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.16, len),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+        );
+        strip.rotation.x = -Math.PI / 2;
+        strip.rotation.z = -Math.atan2(dx, dz);
+        strip.position.set((x1 + x2) / 2, 0.014, (z1 + z2) / 2);
+        scene.add(strip);
+      }
+
+      // --- ROOM 00: OBSIDIAN THRESHOLD ATRIUM (Centered at 0, 0) ---
+      const hubCompass = new THREE.Mesh(
+        new THREE.RingGeometry(1.75, 1.92, 64),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+      );
+      hubCompass.rotation.x = -Math.PI / 2;
+      hubCompass.position.set(0, 0.014, 0);
+      scene.add(hubCompass);
+
+      // Overhead Atrium Halo Ring
+      const atriumHalo = new THREE.Mesh(
+        new THREE.TorusGeometry(3.2, 0.04, 12, 64),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      atriumHalo.rotation.x = Math.PI / 2;
+      atriumHalo.position.set(0, 6.8, 0);
+      scene.add(atriumHalo);
+
+      addFloorGuideLine(0, -1.9, 0, -18.0, 0x38bdf8); // North -> Room 01
+      addFloorGuideLine(1.9, 0, 18.0, 0, 0xf472b6);   // East  -> Room 02
+      addFloorGuideLine(-1.9, 0, -18.0, 0, 0x34d399); // West  -> Room 03
+      addFloorGuideLine(0, 1.9, 0, 18.0, 0xfbbf24);   // South -> Room 04
+
+      const H = 7.6;
+      const Yc = H / 2;
+
+      // Atrium Perimeter Walls with wide 7.0m portal doorways (X/Z gap in [-3.5, 3.5])
+      // North Wall (Z = -6.8)
+      addWall(-5.25, Yc, -6.8, 3.5, H, 0.4);
+      addWall( 5.25, Yc, -6.8, 3.5, H, 0.4);
+      addWall( 0.0,  6.25, -6.8, 7.0, 2.7, 0.4);
+      addGlowingPortal(0, -6.8, 0, 0x38bdf8, '#38bdf8', 'ROOM 01 // NORTH', 'INFINITY LED MATRIX');
+
+      // South Wall (Z = +6.8)
+      addWall(-5.25, Yc, 6.8, 3.5, H, 0.4);
+      addWall( 5.25, Yc, 6.8, 3.5, H, 0.4);
+      addWall( 0.0,  6.25, 6.8, 7.0, 2.7, 0.4);
+      addGlowingPortal(0, 6.8, Math.PI, 0xfbbf24, '#fbbf24', 'ROOM 04 // SOUTH', '4D CHROMATIC TUNNEL');
+
+      // East Wall (X = +6.8)
+      addWall(6.8, Yc, -5.25, 0.4, H, 3.5);
+      addWall(6.8, Yc,  5.25, 0.4, H, 3.5);
+      addWall(6.8, 6.25,  0.0, 0.4, 2.7, 7.0);
+      addGlowingPortal(6.8, 0, -Math.PI / 2, 0xf472b6, '#f472b6', 'ROOM 02 // EAST', '3D PRISM SCULPTURE');
+
+      // West Wall (X = -6.8)
+      addWall(-6.8, Yc, -5.25, 0.4, H, 3.5);
+      addWall(-6.8, Yc,  5.25, 0.4, H, 3.5);
+      addWall(-6.8, 6.25,  0.0, 0.4, 2.7, 7.0);
+      addGlowingPortal(-6.8, 0, Math.PI / 2, 0x34d399, '#34d399', 'ROOM 03 // WEST', 'LIVING ILLUSTRATION');
+
+      // =========================================================================
+      // ROOM 01 (NORTH, centered at z = -24): INFINITY MIRROR & LED MATRIX
+      // =========================================================================
+      addWall(-12, Yc, -23.5, 0.4, H, 23, mirrorWallMat);
+      addWall( 12, Yc, -23.5, 0.4, H, 23, mirrorWallMat);
+      addWall(  0, Yc, -35.0, 24.4, H, 0.4, mirrorWallMat);
+      addWall(-7.75, Yc, -12.0, 8.5, H, 0.4, mirrorWallMat);
+      addWall( 7.75, Yc, -12.0, 8.5, H, 0.4, mirrorWallMat);
+      // Connecting North Corridor Side Walls (Z in [-12, -6.8])
+      addWall(-3.6, Yc, -9.4, 0.4, H, 5.2);
+      addWall( 3.6, Yc, -9.4, 0.4, H, 5.2);
+
+      // Infinite Mirror Neon Wall Frames on Far North Wall
+      for (let i = 0; i < 6; i++) {
+        const frameGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(21 - i * 1.6, 6.4 - i * 0.45, 0.05));
+        const wire = new THREE.LineSegments(
+          frameGeo,
+          new THREE.LineBasicMaterial({ color: i % 2 === 0 ? 0x38bdf8 : 0xc084fc })
+        );
+        wire.position.set(0, 3.6, -34.6 + i * 0.22);
+        scene.add(wire);
+      }
+
+      // 225 (15x15) Suspended Vertical Glowing LED Rods with Bright Tips
+      const ledFilaments = [];
+      const filamentGeo = new THREE.CylinderGeometry(0.024, 0.036, 4.8, 6);
+      filamentGeo.translate(0, -2.4, 0);
+      const tipGeo = new THREE.SphereGeometry(0.075, 8, 8);
+
+      for (let gx = -9.8; gx <= 9.8; gx += 1.4) {
+        for (let gz = -33.2; gz <= -13.6; gz += 1.4) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+          const mesh = new THREE.Mesh(filamentGeo, mat);
+          const lenScale = 0.72 + ((Math.abs(gx * 7 + gz * 13) % 10) / 24);
+          mesh.scale.set(1, lenScale, 1);
+          mesh.position.set(gx, 7.55, gz);
+
+          const tipMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+          const tip = new THREE.Mesh(tipGeo, tipMat);
+          tip.position.set(0, -4.8, 0);
+          mesh.add(tip);
+
+          scene.add(mesh);
+          raycastTargets.push(mesh);
+          ledFilaments.push({
+            mesh,
+            mat,
+            baseX: gx,
+            baseZ: gz,
+            rotX: 0,
+            rotZ: 0,
+            velX: 0,
+            velZ: 0,
+            phase: gx * 0.4 + gz * 0.3
+          });
+        }
+      }
+
+      // =========================================================================
+      // ROOM 02 (EAST, centered at x = +24): KINETIC 3D SCULPTURE & PRISM ATRIUM
+      // =========================================================================
+      addWall(35.0, Yc,   0, 0.4, H, 24.4);
+      addWall(23.5, Yc, -12, 23, H, 0.4);
+      addWall(23.5, Yc,  12, 23, H, 0.4);
+      addWall(12.0, Yc, -7.75, 0.4, H, 8.5);
+      addWall(12.0, Yc,  7.75, 0.4, H, 8.5);
+      // Connecting East Corridor Side Walls
+      addWall(9.4, Yc, -3.6, 5.2, H, 0.4);
+      addWall(9.4, Yc,  3.6, 5.2, H, 0.4);
+
+      const sculptureGroup = new THREE.Group();
+      sculptureGroup.position.set(24, 3.7, 0);
+      scene.add(sculptureGroup);
+
+      const coreWireMat = new THREE.MeshBasicMaterial({ color: 0xf472b6, wireframe: true });
+      const coreWireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(2.35, 1), coreWireMat);
+
+      const innerCoreMat = new THREE.MeshStandardMaterial({
+        color: 0x111122,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.9,
+        roughness: 0.12,
+        metalness: 0.92,
+        flatShading: true
+      });
+      const innerCoreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(1.4, 0), innerCoreMat);
+      sculptureGroup.add(coreWireMesh, innerCoreMesh);
+      raycastTargets.push(coreWireMesh);
+
+      const prismRings = [];
+      for (let r = 0; r < 3; r++) {
+        const ringGeo = new THREE.TorusGeometry(3.1 + r * 0.72, 0.04, 8, 64);
+        const ringMat = new THREE.MeshBasicMaterial({ color: r % 2 === 0 ? 0x38bdf8 : 0xf472b6 });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.x = r * 0.85;
+        ringMesh.rotation.y = r * 0.55;
+        sculptureGroup.add(ringMesh);
+        prismRings.push({ mesh: ringMesh, mat: ringMat, speed: (r % 2 === 0 ? 1 : -1) * (0.5 + r * 0.22) });
+      }
+
+      const beamGeo = new THREE.ConeGeometry(1.8, 10.5, 16, 1, true);
+      beamGeo.translate(0, -5.25, 0);
+      for (let b = 0; b < 6; b++) {
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: b % 2 === 0 ? 0xf472b6 : 0x38bdf8,
+          transparent: true,
+          opacity: 0.095,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        beam.rotation.z = (b / 6) * Math.PI * 2;
+        beam.rotation.x = 0.65;
+        sculptureGroup.add(beam);
+      }
+
+      // =========================================================================
+      // ROOM 03 (WEST, centered at x = -24): LIVING ILLUSTRATION & TEXTURE SANCTUARY
+      // =========================================================================
+      addWall(-35.0, Yc,   0, 0.4, H, 24.4);
+      addWall(-23.5, Yc, -12, 23, H, 0.4);
+      addWall(-23.5, Yc,  12, 23, H, 0.4);
+      addWall(-12.0, Yc, -7.75, 0.4, H, 8.5);
+      addWall(-12.0, Yc,  7.75, 0.4, H, 8.5);
+      // Connecting West Corridor Side Walls
+      addWall(-9.4, Yc, -3.6, 5.2, H, 0.4);
+      addWall(-9.4, Yc,  3.6, 5.2, H, 0.4);
+
+      const muralTexA = createLivingIllustrationTexture(0);
+      const muralTexB = createLivingIllustrationTexture(2.1);
+      const muralMats = [];
+
+      function addMuralPanel(x, y, z, rotY, w, h, tex) {
+        const mat = new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.85,
+          roughness: 0.35
+        });
+        muralMats.push(mat);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        panel.position.set(x, y, z);
+        panel.rotation.y = rotY;
+        scene.add(panel);
+        raycastTargets.push(panel);
+      }
+
+      addMuralPanel(-34.7, 3.6,   0,  Math.PI / 2, 22.0, 6.4, muralTexA);
+      addMuralPanel(-23.5, 3.6, -11.7, 0,          21.5, 6.4, muralTexB);
+      addMuralPanel(-23.5, 3.6,  11.7, Math.PI,    21.5, 6.4, muralTexA);
+
+      // Sculpted Glowing Totem Pillars inside Room 03
+      const totems = [];
+      const totemCoords = [
+        [-19, -5.5], [-19, 5.5], [-29, -5.5], [-29, 5.5]
+      ];
+      totemCoords.forEach(([tx, tz], idx) => {
+        const tMat = new THREE.MeshBasicMaterial({
+          color: idx % 2 === 0 ? 0x34d399 : 0x38bdf8,
+          wireframe: true
+        });
+        const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 5.8, 8, 12), tMat);
+        tMesh.position.set(tx, 2.9, tz);
+        scene.add(tMesh);
+        raycastTargets.push(tMesh);
+        totems.push({ mesh: tMesh, mat: tMat, phase: idx * 1.4 });
+      });
+
+      // 450 Bioluminescent Particles orbiting the visitor
+      const sporeCount = 450;
+      const sporePositions = new Float32Array(sporeCount * 3);
+      const sporeBase = [];
+      for (let i = 0; i < sporeCount; i++) {
+        const sx = -33.5 + Math.random() * 20.5;
+        const sy = 0.4 + Math.random() * 6.4;
+        const sz = -10.8 + Math.random() * 21.6;
+        sporePositions[i * 3] = sx;
+        sporePositions[i * 3 + 1] = sy;
+        sporePositions[i * 3 + 2] = sz;
+        sporeBase.push({ x: sx, y: sy, z: sz, phase: Math.random() * Math.PI * 2 });
+      }
+      const sporeGeo = new THREE.BufferGeometry();
+      sporeGeo.setAttribute('position', new THREE.BufferAttribute(sporePositions, 3));
+      const sporeMat = new THREE.PointsMaterial({
+        color: 0x34d399,
+        size: 0.16,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const sporePoints = new THREE.Points(sporeGeo, sporeMat);
+      scene.add(sporePoints);
+
+      // =========================================================================
+      // ROOM 04 (SOUTH, centered at z = +24): 4D CHROMATIC TUNNEL & LIQUID FLOOR
+      // =========================================================================
+      addWall(-8.8, Yc, 24.5, 0.4, H, 25);
+      addWall( 8.8, Yc, 24.5, 0.4, H, 25);
+      addWall( 0.0, Yc, 37.0, 18.0, H, 0.4, mirrorWallMat);
+      addWall(-6.15, Yc, 12.0, 5.3, H, 0.4);
+      addWall( 6.15, Yc, 12.0, 5.3, H, 0.4);
+      // Connecting South Corridor Side Walls
+      addWall(-3.6, Yc, 9.4, 0.4, H, 5.2);
+      addWall( 3.6, Yc, 9.4, 0.4, H, 5.2);
+
+      // 16 Sequential Neon Light Arches
+      const tunnelArches = [];
+      for (let a = 0; a < 16; a++) {
+        const az = 13.0 + a * 1.45;
+        const archGeo = new THREE.TorusGeometry(6.1, 0.065, 8, 56, Math.PI);
+        const archMat = new THREE.MeshBasicMaterial({ color: a % 2 === 0 ? 0xfbbf24 : 0xf472b6 });
+        const arch = new THREE.Mesh(archGeo, archMat);
+        arch.position.set(0, 0.2, az);
+        scene.add(arch);
+        tunnelArches.push({ mesh: arch, mat: archMat, index: a });
+      }
+
+      // Reactive 3D Undulating Wireframe Grid Floor inside Room 04
+      const liquidGeo = new THREE.PlaneGeometry(16.4, 24.0, 48, 64);
+      liquidGeo.rotateX(-Math.PI / 2);
+      const liquidMat = new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.42
+      });
+      const liquidMesh = new THREE.Mesh(liquidGeo, liquidMat);
+      liquidMesh.position.set(0, 0.06, 24.5);
+      scene.add(liquidMesh);
+
+      // =========================================================================
+      // DYNAMIC GALLERY LIGHTING & WAYPOINT ARRIVAL BEACON
+      // =========================================================================
+      const ambientLight = new THREE.AmbientLight(0x0d101f, 0.65);
+      scene.add(ambientLight);
+
+      const visitorLight = new THREE.PointLight(0xf472b6, 1.5, 16);
+      scene.add(visitorLight);
+
+      const room1Light = new THREE.PointLight(0x38bdf8, 2.2, 34);
+      room1Light.position.set(0, 5.5, -24);
+      scene.add(room1Light);
+
+      const room2Light = new THREE.PointLight(0xf472b6, 2.5, 34);
+      room2Light.position.set(24, 5.5, 0);
+      scene.add(room2Light);
+
+      const room3Light = new THREE.PointLight(0x34d399, 2.2, 34);
+      room3Light.position.set(-24, 5.5, 0);
+      scene.add(room3Light);
+
+      const room4Light = new THREE.PointLight(0xfbbf24, 2.2, 34);
+      room4Light.position.set(0, 5.5, 24);
+      scene.add(room4Light);
+
+      // Glowing Arrival Waypoint Beacon (Cyan for Single-Tap, Magenta Pillar + Dual Rings for Double-Tap Warp)
+      const waypointGroup = new THREE.Group();
+      waypointGroup.visible = false;
+
+      const wpOuter = new THREE.Mesh(
+        new THREE.RingGeometry(0.48, 0.62, 40),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+      );
+      wpOuter.rotation.x = -Math.PI / 2;
+
+      const wpRing2 = new THREE.Mesh(
+        new THREE.RingGeometry(0.22, 0.3, 32),
+        new THREE.MeshBasicMaterial({ color: 0xf472b6, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      wpRing2.rotation.x = -Math.PI / 2;
+
+      const wpPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.35, 4.2, 16, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xf472b6,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      wpPillar.position.y = 2.1;
+
+      waypointGroup.add(wpOuter, wpRing2, wpPillar);
+      scene.add(waypointGroup);
+
+      // =========================================================================
+      // 6. WEB AUDIO API 4D SPATIAL SOUND ENGINE
+      // =========================================================================
+      const soundEngine = {
+        ctx: null,
+        isPlaying: false,
+        masterGain: null,
+        osc1: null,
+        osc2: null,
+        filter: null,
+
+        init() {
+          if (this.ctx) return;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.0001;
+
+          this.filter = this.ctx.createBiquadFilter();
+          this.filter.type = 'lowpass';
+          this.filter.frequency.value = 340;
+          this.filter.Q.value = 3.5;
+
+          this.osc1 = this.ctx.createOscillator();
+          this.osc1.type = 'sine';
+          this.osc1.frequency.value = 130.81;
+
+          this.osc2 = this.ctx.createOscillator();
+          this.osc2.type = 'triangle';
+          this.osc2.frequency.value = 196.00;
+
+          const subGain = this.ctx.createGain();
+          subGain.gain.value = 0.25;
+
+          this.osc1.connect(this.filter);
+          this.osc2.connect(subGain);
+          subGain.connect(this.filter);
+          this.filter.connect(this.masterGain);
+          this.masterGain.connect(this.ctx.destination);
+
+          this.osc1.start();
+          this.osc2.start();
+        },
+
+        enable() {
+          this.init();
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          this.masterGain.gain.setTargetAtTime(0.14, this.ctx.currentTime, 0.4);
+          this.isPlaying = true;
+          document.getElementById('audioIconOff').classList.add('hidden');
+          document.getElementById('audioIconOn').classList.remove('hidden');
+          document.getElementById('audioLabel').textContent = 'Audio: On';
+        },
+
+        toggle() {
+          if (!this.isPlaying) {
+            this.enable();
+            showToast('4D Spatial Soundscape Active');
+          } else {
+            this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.25);
+            this.isPlaying = false;
+            document.getElementById('audioIconOn').classList.add('hidden');
+            document.getElementById('audioIconOff').classList.remove('hidden');
+            document.getElementById('audioLabel').textContent = 'Audio: Off';
+            showToast('Spatial Audio Muted');
+          }
+        },
+
+        update(mood, energy, zone) {
+          if (!this.isPlaying || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const zoneShift = { atrium: 1.0, room1: 1.12, room2: 1.25, room3: 0.94, room4: 1.33 }[zone] || 1.0;
+          const freq = mood.baseFreq * zoneShift;
+          this.osc1.frequency.setTargetAtTime(freq, now, 0.35);
+          this.osc2.frequency.setTargetAtTime(freq * 1.498, now, 0.35);
+          this.filter.frequency.setTargetAtTime(240 + energy * 1150, now, 0.15);
+        },
+
+        chime(mult = 1) {
+          if (!this.isPlaying || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const base = MOODS[state.moodKey].baseFreq;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(base * 4 * mult, now);
+          osc.frequency.exponentialRampToValueAtTime(base * 6 * mult, now + 0.55);
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.65);
+        }
+      };
+
+      // =========================================================================
+      // 7. AI WEBCAM OPTICAL-FLOW MOTION SENSOR
+      // =========================================================================
+      const videoEl = document.getElementById('webcamVideo');
+      const motionCanvas = document.getElementById('motionBufferCanvas');
+      const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+
+      async function toggleWebcam() {
+        const btn = document.getElementById('webcamBtn');
+        const label = document.getElementById('webcamBtnLabel');
+
+        if (state.aiMotion.webcamActive) {
+          if (videoEl.srcObject) {
+            videoEl.srcObject.getTracks().forEach(t => t.stop());
+            videoEl.srcObject = null;
+          }
+          state.aiMotion.webcamActive = false;
+          state.aiMotion.prevFrame = null;
+          btn.classList.remove('active');
+          label.textContent = 'AI Cam: Off';
+          showToast('AI Webcam Sensor Off — Using Stride & Look Telemetry');
+          return;
+        }
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: 160, height: 120, facingMode: 'user' },
+            audio: false
+          });
+          videoEl.srcObject = stream;
+          await videoEl.play();
+          state.aiMotion.webcamActive = true;
+          btn.classList.add('active');
+          label.textContent = 'AI Cam: Live';
+          showToast('AI Optical Flow Live — Wave or sway to bend the 3D LEDs');
+        } catch (err) {
+          state.aiMotion.webcamActive = false;
+          label.textContent = 'AI Cam: N/A';
+          showToast('Camera unavailable — AI Sensor running on Walk & POV Look');
+        }
+      }
+
+      function processOpticalFlow() {
+        if (!state.aiMotion.webcamActive || videoEl.readyState < 2) return;
+        const w = motionCanvas.width;
+        const h = motionCanvas.height;
+        motionCtx.drawImage(videoEl, 0, 0, w, h);
+        const frame = motionCtx.getImageData(0, 0, w, h).data;
+
+        if (state.aiMotion.prevFrame) {
+          let totalDiff = 0;
+          let weightedX = 0;
+          let samples = 0;
+
+          for (let y = 0; y < h; y += 2) {
+            for (let x = 0; x < w; x += 2) {
+              const idx = (y * w + x) * 4;
+              const lum = (frame[idx] + frame[idx + 1] + frame[idx + 2]) / 3;
+              const prevLum = (state.aiMotion.prevFrame[idx] + state.aiMotion.prevFrame[idx + 1] + state.aiMotion.prevFrame[idx + 2]) / 3;
+              const diff = Math.abs(lum - prevLum);
+              if (diff > 18) {
+                totalDiff += diff;
+                const normX = -((x / w) * 2 - 1); // mirror X
+                weightedX += normX * diff;
+              }
+              samples++;
+            }
+          }
+
+          const rawEnergy = Math.min(1, (totalDiff / (samples * 26)));
+          const rawSway = totalDiff > 150 ? Math.max(-1, Math.min(1, weightedX / totalDiff)) : 0;
+
+          state.aiMotion.webcamEnergy += (rawEnergy - state.aiMotion.webcamEnergy) * 0.25;
+          state.aiMotion.webcamSway += (rawSway - state.aiMotion.webcamSway) * 0.2;
+        }
+
+        state.aiMotion.prevFrame = new Uint8ClampedArray(frame);
+      }
+
+      // =========================================================================
+      // 8. INPUT HANDLERS: KEYBOARD, DRAG-TO-LOOK, SINGLE-TAP & DOUBLE-TAP WARP
+      // =========================================================================
+      let toastTimeout = null;
+      function showToast(msg) {
+        const el = document.getElementById('statusToast');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+      }
+
+      function cancelGuidedNav() {
+        state.nav.waypoint = null;
+        state.nav.waypointsQueue = [];
+        state.nav.isWarping = false;
+        waypointGroup.visible = false;
+        if (state.nav.autoWalk) {
+          state.nav.autoWalk = false;
+          document.getElementById('autoWalkBtn').classList.remove('active');
+          document.getElementById('autoWalkLabel').textContent = 'Auto-Walk: Off';
+        }
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') { state.keys.w = true; cancelGuidedNav(); }
+        if (k === 's' || e.key === 'ArrowDown') { state.keys.s = true; cancelGuidedNav(); }
+        if (k === 'a' || e.key === 'ArrowLeft') { state.keys.a = true; cancelGuidedNav(); }
+        if (k === 'd' || e.key === 'ArrowRight') { state.keys.d = true; cancelGuidedNav(); }
+        if (k === 'q') state.keys.q = true;
+        if (k === 'e') state.keys.e = true;
+        if (e.key === 'Shift') state.keys.shift = true;
+        if (k === 'h') document.getElementById('toggleHudBtn').click();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || e.key === 'ArrowUp') state.keys.w = false;
+        if (k === 's' || e.key === 'ArrowDown') state.keys.s = false;
+        if (k === 'a' || e.key === 'ArrowLeft') state.keys.a = false;
+        if (k === 'd' || e.key === 'ArrowRight') state.keys.d = false;
+        if (k === 'q') state.keys.q = false;
+        if (k === 'e') state.keys.e = false;
+        if (e.key === 'Shift') state.keys.shift = false;
+      });
+
+      // Raycaster supporting BOTH floor clicks AND double-tapping far walls/portals/sculptures
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      const floorMathPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const planeHitPoint = new THREE.Vector3();
+
+      function resolveTargetPoint(clientX, clientY, isDoubleTap) {
+        pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        if (isDoubleTap) {
+          // Double-Tap / Double-Click: intersect ANY 3D wall, portal sign, sculpture, or floor up to 75m away!
+          const hits = raycaster.intersectObjects(raycastTargets, false);
+          if (hits.length > 0) {
+            const pt = hits[0].point;
+            // If user double-tapped a wall or sculpture, step slightly inward toward player so they land cleanly in front of it
+            const toPlayerX = state.player.pos.x - pt.x;
+            const toPlayerZ = state.player.pos.z - pt.z;
+            const dist = Math.hypot(toPlayerX, toPlayerZ);
+            const pullBack = hits[0].object === floorMesh ? 0 : Math.min(2.2, dist * 0.25);
+            const tx = dist > 0.01 ? pt.x + (toPlayerX / dist) * pullBack : pt.x;
+            const tz = dist > 0.01 ? pt.z + (toPlayerZ / dist) * pullBack : pt.z;
+            return { x: tx, z: tz };
+          }
+        }
+
+        // Fallback / Single-tap: intersect floor plane up to 48m away
+        if (raycaster.ray.intersectPlane(floorMathPlane, planeHitPoint)) {
+          const maxRange = isDoubleTap ? 55 : 28;
+          const dx = planeHitPoint.x - state.player.pos.x;
+          const dz = planeHitPoint.z - state.player.pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d > maxRange) {
+            return {
+              x: state.player.pos.x + (dx / d) * maxRange,
+              z: state.player.pos.z + (dz / d) * maxRange
+            };
+          }
+          return { x: planeHitPoint.x, z: planeHitPoint.z };
+        }
+        return null;
+      }
+
+      const domEl = renderer.domElement;
+
+      domEl.addEventListener('pointerdown', (e) => {
+        state.pointer.active = true;
+        state.pointer.lastX = e.clientX;
+        state.pointer.lastY = e.clientY;
+        state.pointer.downX = e.clientX;
+        state.pointer.downY = e.clientY;
+        state.pointer.moved = false;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!state.pointer.active) return;
+        const totalDrag = Math.hypot(e.clientX - state.pointer.downX, e.clientY - state.pointer.downY);
+        if (totalDrag > 7) state.pointer.moved = true;
+
+        const dx = e.clientX - state.pointer.lastX;
+        const dy = e.clientY - state.pointer.lastY;
+        state.pointer.lastX = e.clientX;
+        state.pointer.lastY = e.clientY;
+
+        const sensitivity = 0.0034;
+        state.player.yaw -= dx * sensitivity;
+        state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * sensitivity));
+        state.player.angularVel = Math.max(-1, Math.min(1, dx * 0.05));
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (state.pointer.active && !state.pointer.moved) {
+          const now = performance.now();
+          const timeSinceLastTap = now - state.pointer.lastTapTime;
+          const distFromLastTap = Math.hypot(e.clientX - state.pointer.lastTapX, e.clientY - state.pointer.lastTapY);
+
+          // Detect Double-Tap / Double-Click (< 340ms & within 36px)
+          const isDoubleTap = timeSinceLastTap < 340 && distFromLastTap < 36;
+
+          state.pointer.lastTapTime = now;
+          state.pointer.lastTapX = e.clientX;
+          state.pointer.lastTapY = e.clientY;
+
+          const target = resolveTargetPoint(e.clientX, e.clientY, isDoubleTap);
+          if (target) {
+            if (state.nav.autoWalk) cancelGuidedNav();
+            setDestinationPath(target.x, target.z, isDoubleTap);
+            if (isDoubleTap) {
+              soundEngine.chime(1.45);
+              showToast('Kinetic Warp Engaged — Gliding to Target');
+            }
+          }
+        }
+        state.pointer.active = false;
+      });
+
+      // Virtual Thumbstick (Bottom-Left)
+      const joyZone = document.getElementById('touchJoystickZone');
+      const joyKnob = document.getElementById('joystickKnob');
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = 32;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        state.joy.x = dx / maxR;
+        state.joy.y = dy / maxR;
+      }
+
+      joyZone.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        cancelGuidedNav();
+        state.joy.active = true;
+        joyZone.setPointerCapture(e.pointerId);
+        updateJoystick(e.clientX, e.clientY);
+      });
+
+      joyZone.addEventListener('pointermove', (e) => {
+        if (!state.joy.active) return;
+        e.stopPropagation();
+        updateJoystick(e.clientX, e.clientY);
+      });
+
+      function resetJoystick() {
+        state.joy.active = false;
+        state.joy.x = 0;
+        state.joy.y = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      }
+      joyZone.addEventListener('pointerup', resetJoystick);
+      joyZone.addEventListener('pointercancel', resetJoystick);
+
+      // Bottom Dock Room Teleport Buttons (routes cleanly via Central Atrium)
+      const TELEPORT_TARGETS = {
+        atrium: { x: 0,     z: 2.0 },
+        room1:  { x: 0,     z: -21.0 },
+        room2:  { x: 20.5,  z: 0 },
+        room3:  { x: -20.5, z: 0 },
+        room4:  { x: 0,     z: 21.0 }
+      };
+
+      function warpToZone(zoneKey) {
+        const t = TELEPORT_TARGETS[zoneKey];
+        if (!t) return;
+        if (state.nav.autoWalk) cancelGuidedNav();
+        setDestinationPath(t.x, t.z, true);
+        soundEngine.chime(1.35);
+      }
+
+      document.querySelectorAll('.room-btn').forEach(btn => {
+        btn.addEventListener('click', () => warpToZone(btn.dataset.teleport));
+      });
+
+      // Guided Auto-Walk Tour Loop
+      const TOUR_STOPS = [
+        { x: 0, z: -18.0 },
+        { x: 0, z: -28.0 },
+        { x: 18.5, z: 0 },
+        { x: 26.5, z: 4.5 },
+        { x: 0, z: 18.0 },
+        { x: 0, z: 29.0 },
+        { x: -18.5, z: 0 },
+        { x: -26.5, z: -4.5 },
+        { x: 0, z: 2.0 }
+      ];
+
+      document.getElementById('autoWalkBtn').addEventListener('click', () => {
+        state.nav.autoWalk = !state.nav.autoWalk;
+        const btn = document.getElementById('autoWalkBtn');
+        const lbl = document.getElementById('autoWalkLabel');
+        btn.classList.toggle('active', state.nav.autoWalk);
+        lbl.textContent = state.nav.autoWalk ? 'Auto-Walk: On' : 'Auto-Walk: Off';
+        if (state.nav.autoWalk) {
+          const stop = TOUR_STOPS[state.nav.tourIndex % TOUR_STOPS.length];
+          setDestinationPath(stop.x, stop.z, false);
+          showToast('Guided Auto-Walk Active — Look around freely or press WASD to take over');
+        } else {
+          cancelGuidedNav();
+          showToast('Manual Control Restored');
+        }
+      });
+
+      // Mood Spectrum Switcher
+      function applyMood(moodKey) {
+        const m = MOODS[moodKey];
+        if (!m) return;
+        state.moodKey = moodKey;
+
+        document.querySelectorAll('.mood-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.mood === moodKey);
+        });
+
+        scene.fog.color.setHex(m.fogColor);
+        visitorLight.color.setHex(m.primary);
+        room1Light.color.setHex(m.secondary);
+        room2Light.color.setHex(m.primary);
+        room3Light.color.setHex(m.secondary);
+        room4Light.color.setHex(m.tertiary);
+
+        coreWireMat.color.setHex(m.primary);
+        innerCoreMat.emissive.setHex(m.secondary);
+        sporeMat.color.setHex(m.secondary);
+        liquidMat.color.setHex(m.primary);
+
+        document.getElementById('accentDot').style.backgroundColor = m.hexPrimary;
+        document.getElementById('telemetryEnergy').style.color = m.hexPrimary;
+        document.getElementById('swayNeedle').style.backgroundColor = m.hexPrimary;
+
+        soundEngine.chime(1.3);
+        showToast(`AI Mood Spectrum: ${m.name}`);
+      }
+
+      document.querySelectorAll('.mood-btn').forEach(btn => {
+        btn.addEventListener('click', () => applyMood(btn.dataset.mood));
+      });
+
+      document.getElementById('webcamBtn').addEventListener('click', toggleWebcam);
+      document.getElementById('audioBtn').addEventListener('click', () => soundEngine.toggle());
+
+      let hudHidden = false;
+      document.getElementById('toggleHudBtn').addEventListener('click', (e) => {
+        hudHidden = !hudHidden;
+        document.getElementById('rightControls').style.display = hudHidden ? 'none' : 'flex';
+        document.getElementById('bottomDock').style.opacity = hudHidden ? '0' : '1';
+        document.getElementById('bottomDock').style.pointerEvents = hudHidden ? 'none' : 'auto';
+        document.getElementById('minimapPanel').style.opacity = hudHidden ? '0' : '1';
+        document.getElementById('touchJoystickZone').style.opacity = hudHidden ? '0' : '0.85';
+        e.target.textContent = hudHidden ? 'SHOW HUD' : 'HIDE HUD';
+      });
+
+      document.getElementById('enterBtn').addEventListener('click', () => {
+        const overlay = document.getElementById('entryOverlay');
+        overlay.style.opacity = '0';
+        setTimeout(() => { overlay.style.display = 'none'; }, 700);
+        soundEngine.enable();
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 9. SPATIAL RADAR MINI-MAP, MOVEMENT PHYSICS & 3D INSTALLATION UPDATES
+      // =========================================================================
+      const roomTitleEl = document.getElementById('roomTitle');
+      const aiNarrativeEl = document.getElementById('aiNarrativeText');
+      const roomCoordEl = document.getElementById('roomCoordLabel');
+      const telemetryEnergyEl = document.getElementById('telemetryEnergy');
+      const telemetrySwayEl = document.getElementById('telemetrySway');
+      const swayNeedleEl = document.getElementById('swayNeedle');
+      const minimapCanvas = document.getElementById('minimapCanvas');
+      const minimapCtx = minimapCanvas.getContext('2d');
+
+      function drawSpatialMinimap() {
+        const w = minimapCanvas.width;
+        const h = minimapCanvas.height;
+        minimapCtx.clearRect(0, 0, w, h);
+
+        minimapCtx.fillStyle = 'rgba(4, 5, 11, 0.88)';
+        minimapCtx.fillRect(0, 0, w, h);
+
+        const cx = w / 2;
+        const cy = h / 2;
+        const scale = 1.48; // fits [-37, 37] world units cleanly into 116x116 radar
+
+        const drawRoomBox = (x1, z1, x2, z2, fill, stroke) => {
+          const rx = cx + x1 * scale;
+          const ry = cy + z1 * scale;
+          const rw = (x2 - x1) * scale;
+          const rh = (z2 - z1) * scale;
+          minimapCtx.fillStyle = fill;
+          minimapCtx.fillRect(rx, ry, rw, rh);
+          minimapCtx.strokeStyle = stroke;
+          minimapCtx.lineWidth = 1;
+          minimapCtx.strokeRect(rx, ry, rw, rh);
+        };
+
+        // 4 Color-Coded Rooms + Central Atrium
+        drawRoomBox(-11.2, -34.2, 11.2, -12.0, 'rgba(56, 189, 248, 0.16)', 'rgba(56, 189, 248, 0.55)');   // North Room 01
+        drawRoomBox(12.0, -11.2, 34.2, 11.2,   'rgba(244, 114, 182, 0.16)', 'rgba(244, 114, 182, 0.55)'); // East Room 02
+        drawRoomBox(-34.2, -11.2, -12.0, 11.2, 'rgba(52, 211, 153, 0.16)', 'rgba(52, 211, 153, 0.55)');   // West Room 03
+        drawRoomBox(-8.2, 12.0, 8.2, 36.2,     'rgba(251, 191, 36, 0.16)', 'rgba(251, 191, 36, 0.55)');   // South Room 04
+        drawRoomBox(-6.5, -6.5, 6.5, 6.5,      'rgba(255, 255, 255, 0.10)', 'rgba(255, 255, 255, 0.40)'); // Central Hub
+
+        // Active Waypoint Marker
+        if (waypointGroup.visible) {
+          const wx = cx + waypointGroup.position.x * scale;
+          const wz = cy + waypointGroup.position.z * scale;
+          minimapCtx.strokeStyle = state.nav.isWarping ? '#f472b6' : '#38bdf8';
+          minimapCtx.lineWidth = 1.5;
+          minimapCtx.beginPath();
+          minimapCtx.arc(wx, wz, 3.5, 0, Math.PI * 2);
+          minimapCtx.stroke();
+        }
+
+        // Player Position & FOV Cone
+        const px = cx + state.player.pos.x * scale;
+        const pz = cy + state.player.pos.z * scale;
+        const facingAngle = Math.atan2(-Math.cos(state.player.yaw), -Math.sin(state.player.yaw));
+
+        minimapCtx.save();
+        minimapCtx.translate(px, pz);
+        minimapCtx.rotate(facingAngle);
+
+        const grad = minimapCtx.createRadialGradient(0, 0, 1, 0, 0, 16);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        minimapCtx.fillStyle = grad;
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(0, 0);
+        minimapCtx.arc(0, 0, 16, -0.52, 0.52);
+        minimapCtx.closePath();
+        minimapCtx.fill();
+        minimapCtx.restore();
+
+        minimapCtx.fillStyle = '#ffffff';
+        minimapCtx.beginPath();
+        minimapCtx.arc(px, pz, 2.8, 0, Math.PI * 2);
+        minimapCtx.fill();
+      }
+
+      function updateFirstPersonMovement(dt) {
+        const p = state.player;
+        const moveSpeed = state.keys.shift ? 8.6 : 6.0;
+
+        // Smooth Q / E keyboard rotation
+        const keyTurn = (state.keys.q ? 1 : 0) - (state.keys.e ? 1 : 0);
+        if (keyTurn !== 0) {
+          p.yaw += keyTurn * 1.95 * dt;
+          p.angularVel = -keyTurn * 0.45;
+        }
+
+        let forwardInput = (state.keys.w ? 1 : 0) - (state.keys.s ? 1 : 0) - state.joy.y;
+        let strafeInput  = (state.keys.d ? 1 : 0) - (state.keys.a ? 1 : 0) + state.joy.x;
+
+        const len = Math.hypot(forwardInput, strafeInput);
+        if (len > 1) {
+          forwardInput /= len;
+          strafeInput /= len;
+        }
+
+        let targetVx = 0;
+        let targetVz = 0;
+        let targetFov = BASE_FOV;
+
+        if (len > 0.01) {
+          const sinYaw = Math.sin(p.yaw);
+          const cosYaw = Math.cos(p.yaw);
+          targetVx = (-sinYaw * forwardInput + cosYaw * strafeInput) * moveSpeed;
+          targetVz = (-cosYaw * forwardInput - sinYaw * strafeInput) * moveSpeed;
+        } else if (state.nav.waypoint) {
+          const wp = state.nav.waypoint;
+          const dx = wp.x - p.pos.x;
+          const dz = wp.z - p.pos.z;
+          const dist = Math.hypot(dx, dz);
+
+          if (dist < 0.5) {
+            if (state.nav.waypointsQueue.length > 0) {
+              state.nav.waypoint = state.nav.waypointsQueue.shift();
+            } else {
+              state.nav.waypoint = null;
+              state.nav.isWarping = false;
+              waypointGroup.visible = false;
+              if (state.nav.autoWalk) {
+                state.nav.tourIndex = (state.nav.tourIndex + 1) % TOUR_STOPS.length;
+                const nextStop = TOUR_STOPS[state.nav.tourIndex];
+                setDestinationPath(nextStop.x, nextStop.z, false);
+              }
+            }
+          } else {
+            // Double-Tap Kinetic Warp glides rapidly (14.5 m/s) with subtle dynamic FOV expansion!
+            const glideSpeed = state.nav.isWarping ? 14.5 : (state.nav.autoWalk ? 4.6 : 6.8);
+            if (state.nav.isWarping) targetFov = BASE_FOV + 6.5;
+
+            targetVx = (dx / dist) * glideSpeed;
+            targetVz = (dz / dist) * glideSpeed;
+
+            if (!state.pointer.active && keyTurn === 0) {
+              const desiredYaw = Math.atan2(-dx, -dz);
+              let diff = desiredYaw - p.yaw;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              p.yaw += diff * Math.min(1, dt * (state.nav.isWarping ? 5.5 : 3.2));
+            }
+          }
+        }
+
+        // Smooth FOV warp lens effect
+        p.fov += (targetFov - p.fov) * Math.min(1, dt * 8);
+        if (Math.abs(camera.fov - p.fov) > 0.05) {
+          camera.fov = p.fov;
+          camera.updateProjectionMatrix();
+        }
+
+        const accel = state.nav.isWarping ? 16 : 11;
+        p.vel.x += (targetVx - p.vel.x) * Math.min(1, dt * accel);
+        p.vel.z += (targetVz - p.vel.z) * Math.min(1, dt * accel);
+
+        // Smooth wall-sliding collision checks
+        const nextX = p.pos.x + p.vel.x * dt;
+        const nextZ = p.pos.z + p.vel.z * dt;
+
+        if (isPositionWalkable(nextX, p.pos.z)) p.pos.x = nextX;
+        else p.vel.x = 0;
+
+        if (isPositionWalkable(p.pos.x, nextZ)) p.pos.z = nextZ;
+        else p.vel.z = 0;
+
+        p.speed = Math.hypot(p.vel.x, p.vel.z);
+
+        // Pulse Waypoint Beacon
+        if (waypointGroup.visible) {
+          const s = 1 + Math.sin(state.time * 7) * 0.16;
+          wpOuter.scale.set(s, s, 1);
+          wpRing2.scale.set(1 / s, 1 / s, 1);
+        }
+
+        // Subtle first-person stride bobbing
+        if (p.speed > 0.3 && !state.nav.isWarping) {
+          p.bobTimer += dt * (6.5 + p.speed * 0.85);
+          p.pos.y = EYE_HEIGHT + Math.sin(p.bobTimer) * 0.042;
+        } else {
+          p.bobTimer += dt * 1.4;
+          p.pos.y = EYE_HEIGHT + Math.sin(p.bobTimer) * 0.012;
+        }
+
+        camera.position.copy(p.pos);
+        camera.rotation.y = p.yaw;
+        camera.rotation.x = p.pitch;
+        camera.rotation.z = Math.cos(p.bobTimer * 0.5) * 0.007 * Math.min(1, p.speed / 5);
+
+        visitorLight.position.set(p.pos.x, p.pos.y + 0.35, p.pos.z);
+
+        // Detect Room Zone Transitions
+        const zone = detectCurrentZone(p.pos.x, p.pos.z);
+        if (zone !== state.currentZone) {
+          state.currentZone = zone;
+          const info = ZONE_INFO[zone];
+          roomTitleEl.textContent = info.title;
+          aiNarrativeEl.textContent = info.desc;
+
+          document.querySelectorAll('.room-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.teleport === zone);
+          });
+          soundEngine.chime(1.15);
+        }
+
+        roomCoordEl.textContent = `${ZONE_INFO[zone].code} // X:${p.pos.x.toFixed(1)} Z:${p.pos.z.toFixed(1)}`;
+      }
+
+      function updateInstallations(dt) {
+        const mood = MOODS[state.moodKey];
+        const px = state.player.pos.x;
+        const pz = state.player.pos.z;
+        const energy = state.aiMotion.energy;
+        const sway = state.aiMotion.sway;
+
+        // 1. Room 01 (North): 225 Suspended LED Rods swaying & parting around visitor
+        const cPrimary = new THREE.Color(mood.primary);
+        const cSecondary = new THREE.Color(mood.secondary);
+
+        for (let i = 0; i < ledFilaments.length; i++) {
+          const f = ledFilaments[i];
+          const dx = f.baseX - px;
+          const dz = f.baseZ - pz;
+          const dist = Math.hypot(dx, dz);
+
+          let pushX = 0;
+          let pushZ = 0;
+          if (dist < 3.6 && dist > 0.001) {
+            const force = (1 - dist / 3.6) * 0.48;
+            pushX = (dz / dist) * force;
+            pushZ = -(dx / dist) * force;
+          }
+
+          const targetRotX = Math.sin(state.time * 1.4 + f.phase) * 0.04 + pushX;
+          const targetRotZ = Math.cos(state.time * 1.2 + f.phase) * 0.04 + sway * 0.3 + pushZ;
+
+          f.velX += ((targetRotX - f.rotX) * 14 - f.velX * 4.5) * dt;
+          f.velZ += ((targetRotZ - f.rotZ) * 14 - f.velZ * 4.5) * dt;
+          f.rotX += f.velX * dt;
+          f.rotZ += f.velZ * dt;
+
+          f.mesh.rotation.x = f.rotX;
+          f.mesh.rotation.z = f.rotZ;
+
+          const prox = Math.max(0, 1 - dist / 7.0);
+          f.mat.color.lerpColors(cSecondary, cPrimary, prox * 0.82 + 0.18 * Math.sin(state.time + f.phase));
+        }
+
+        // 2. Room 02 (East): Floating Kinetic 3D Sculpture & Prism Atrium
+        const distRoom2 = Math.hypot(px - 24, pz);
+        const sculptBoost = 1 + Math.max(0, 1 - distRoom2 / 13) * 1.45 + energy * 1.25;
+        sculptureGroup.position.y = 3.7 + Math.sin(state.time * 1.5) * 0.28;
+        coreWireMesh.rotation.y += dt * 0.48 * sculptBoost;
+        coreWireMesh.rotation.x += dt * 0.28 * sculptBoost;
+        innerCoreMesh.rotation.y -= dt * 0.78 * sculptBoost;
+        const pulseScale = 1 + Math.sin(state.time * 2.8) * 0.06 + energy * 0.15;
+        coreWireMesh.scale.setScalar(pulseScale);
+
+        prismRings.forEach((r) => {
+          r.mesh.rotation.x += dt * r.speed * sculptBoost;
+          r.mesh.rotation.y += dt * r.speed * 0.85 * sculptBoost;
+          r.mat.color.setHex(mood.primary);
+        });
+
+        // 3. Room 03 (West): Living Illustration & Texture Sanctuary + Totems + 450 Spores
+        const distRoom3 = Math.hypot(px + 24, pz);
+        const muralGlow = 0.75 + Math.max(0, 1 - distRoom3 / 12) * 0.7 + energy * 0.35;
+        muralMats.forEach(m => { m.emissiveIntensity = muralGlow; });
+
+        totems.forEach((t, i) => {
+          t.mesh.rotation.y += dt * (i % 2 === 0 ? 0.5 : -0.5) * (1 + energy);
+          t.mat.color.setHex(i % 2 === 0 ? mood.secondary : mood.primary);
+        });
+
+        const posAttr = sporeGeo.attributes.position;
+        for (let i = 0; i < sporeCount; i++) {
+          const b = sporeBase[i];
+          let sx = b.x + Math.sin(state.time * 0.8 + b.phase) * 0.65 + sway * 0.85;
+          let sy = b.y + Math.cos(state.time * 1.1 + b.phase) * 0.48;
+          let sz = b.z + Math.sin(state.time * 0.7 + b.phase * 1.3) * 0.65;
+
+          const dx = px - sx;
+          const dz = pz - sz;
+          const d = Math.hypot(dx, dz);
+          if (d < 6.0 && d > 0.4) {
+            sx += (dx / d) * 0.5;
+            sz += (dz / d) * 0.5;
+          }
+          posAttr.setXYZ(i, sx, sy, sz);
+        }
+        posAttr.needsUpdate = true;
+
+        // 4. Room 04 (South): 16 Chromatic Arches & Reactive Liquid Wireframe Floor
+        tunnelArches.forEach((arch) => {
+          const wave = Math.sin(state.time * (3.4 + energy * 3) - arch.index * 0.6);
+          arch.mat.color.setHex(wave > 0 ? mood.primary : mood.secondary);
+          const s = 1 + wave * 0.038 * (0.5 + energy);
+          arch.mesh.scale.set(s, s, 1);
+        });
+
+        const liqPos = liquidGeo.attributes.position;
+        for (let i = 0; i < liqPos.count; i++) {
+          const lx = liqPos.getX(i);
+          const lz = liqPos.getZ(i) + 24.5;
+          const distFoot = Math.hypot(lx - px, lz - pz);
+          const footRipple = distFoot < 6.0 ? Math.cos(distFoot * 2.4 - state.time * 7.5) * (1 - distFoot / 6.0) * 0.25 : 0;
+          const ambientWave = Math.sin(lx * 0.6 + state.time * 2.2) * Math.cos(lz * 0.45 - state.time * 2.6) * 0.09;
+          liqPos.setY(i, ambientWave + footRipple);
+        }
+        liqPos.needsUpdate = true;
+      }
+
+      // =========================================================================
+      // 10. MAIN 60FPS ANIMATION LOOP
+      // =========================================================================
+      function animate(now) {
+        const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+        state.lastTime = now;
+        state.time += dt;
+
+        processOpticalFlow();
+        updateFirstPersonMovement(dt);
+
+        const strideNorm = Math.min(1, state.player.speed / 6.0);
+        const turnNorm = Math.abs(state.player.angularVel);
+        state.player.angularVel *= 0.86;
+
+        const targetEnergy = Math.min(
+          1,
+          0.14 + state.aiMotion.webcamEnergy * 0.8 + strideNorm * 0.52 + turnNorm * 0.35
+        );
+        state.aiMotion.energy += (targetEnergy - state.aiMotion.energy) * Math.min(1, dt * 6);
+
+        const targetSway = Math.max(
+          -1,
+          Math.min(1, state.aiMotion.webcamSway * 0.9 + state.player.angularVel * 0.6)
+        );
+        state.aiMotion.sway += (targetSway - state.aiMotion.sway) * Math.min(1, dt * 6);
+
+        telemetryEnergyEl.textContent = `KINETIC ${Math.round(state.aiMotion.energy * 100)}%`;
+        const deg = (state.aiMotion.sway * 28).toFixed(1);
+        telemetrySwayEl.textContent = `SWAY ${deg >= 0 ? '+' : ''}${deg}°`;
+        swayNeedleEl.style.transform = `translateX(${state.aiMotion.sway * 11}px) rotate(${state.aiMotion.sway * 20}deg)`;
+
+        if (state.time - state.lastReadingSwap > 7.0 && state.aiMotion.energy > 0.25) {
+          state.lastReadingSwap = state.time;
+          const readings = ZONE_INFO[state.currentZone].readings;
+          aiNarrativeEl.textContent = readings[Math.floor(state.time) % readings.length];
+        }
+
+        updateInstallations(dt);
+        drawSpatialMinimap();
+        soundEngine.update(MOODS[state.moodKey], state.aiMotion.energy, state.currentZone);
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      // Initialize starting mood & start 3D loop immediately so the exhibition is live behind the entry veil
+      applyMood('prismatic');
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
