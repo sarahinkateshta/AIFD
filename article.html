@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OY, A.I. — Jaron Lanier</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Fonts: Source Serif 4 & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;1,8..60,400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Source Serif 4"', 'Georgia', 'serif'],
+            sans: ['"Inter"', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="min-h-screen bg-[#FAF9F6] text-[#1C1B18] dark:bg-[#141413] dark:text-[#EAE8E3] transition-colors duration-300 antialiased selection:bg-stone-200 dark:selection:bg-stone-700 flex flex-col">
+
+  <!-- Minimal Top Header with Unobtrusive Light/Dark Toggle -->
+  <header class="w-full max-w-4xl mx-auto px-6 sm:px-10 pt-8 pb-4 flex justify-end">
+    <button
+      id="theme-toggle"
+      type="button"
+      aria-label="Toggle light or dark mode"
+      class="p-2.5 rounded-full text-stone-500 hover:text-stone-900 hover:bg-stone-200/60 dark:text-stone-400 dark:hover:text-stone-100 dark:hover:bg-stone-800/70 transition-colors focus:outline-none focus:ring-2 focus:ring-stone-400"
+    >
+      <!-- Sun icon (shown in dark mode) -->
+      <svg id="icon-sun" class="hidden w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+      </svg>
+      <!-- Moon icon (shown in light mode) -->
+      <svg id="icon-moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+    </button>
+  </header>
+
+  <!-- Centered Single-Column Reading Area -->
+  <main class="flex-1 flex items-center justify-center px-6 sm:px-10 py-12 sm:py-20">
+    <article class="w-full max-w-[65ch]">
+      <!-- Subtle Title & Author Header -->
+      <div class="mb-10">
+        <h1 class="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-stone-900 dark:text-stone-100">
+          OY, A.I.
+        </h1>
+        <p class="mt-2 font-sans text-xs uppercase tracking-[0.18em] text-stone-500 dark:text-stone-400">
+          Jaron Lanier
+        </p>
+        <div class="mt-6 w-12 h-px bg-stone-300 dark:bg-stone-700"></div>
+      </div>
+
+      <!-- Verbatim Essay Paragraph -->
+      <p class="font-serif text-lg sm:text-[1.2rem] leading-[1.85] text-stone-800 dark:text-stone-200">
+        This article explained that we live in a reality where we have been presented with AI and have to learn how to use it. It has become an inherent part of society, where people are using it for basic needs. As a result, the reliance on this system has grown larger and larger. Even though AI has become integrated into our routines so easily, this doesn’t mean that there isn’t understanding and knowledge beyond it. Though we have to learn how to use it and the benefits it may provide us, there are still so many skills, teachings, and information that are available to us. We have given so much credit and power to AI that some of us have lost sight of our own capabilities, like writing, brainstorming, and editing work. The AI has presented us with a cheat code to complete tasks more diligently, efficiently, and quicker, which is why we have learned to use it more frequently and rely on it in our day-to-day lives.
+      </p>
+    </article>
+  </main>
+
+  <script>
+    // Initialize theme based on saved preference or system setting
+    (function () {
+      const htmlEl = document.documentElement;
+      const toggleBtn = document.getElementById('theme-toggle');
+      const sunIcon = document.getElementById('icon-sun');
+      const moonIcon = document.getElementById('icon-moon');
+
+      function applyTheme(isDark) {
+        if (isDark) {
+          htmlEl.classList.add('dark');
+          sunIcon.classList.remove('hidden');
+          moonIcon.classList.add('hidden');
+        } else {
+          htmlEl.classList.remove('dark');
+          sunIcon.classList.add('hidden');
+          moonIcon.classList.remove('hidden');
+        }
+      }
+
+      try {
+        const saved = localStorage.getItem('editorial-theme');
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(saved ? saved === 'dark' : prefersDark);
+      } catch (e) {
+        applyTheme(false);
+      }
+
+      toggleBtn.addEventListener('click', () => {
+        const isNowDark = !htmlEl.classList.contains('dark');
+        applyTheme(isNowDark);
+        try {
+          localStorage.setItem('editorial-theme', isNowDark ? 'dark' : 'light');
+        } catch (e) {
+          // Ignore storage errors in restricted environments
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
